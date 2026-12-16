@@ -168,7 +168,7 @@ public class ErrorService {
         row.setMotherProblem(request.motherProblem());
         row.setErrorType(validated.errorType());
         row.setTag(validated.tag());
-        row.setSpecificBehavior(request.specificBehavior());
+        row.setSpecificBehavior(validated.specificBehavior());
         row.setFirstBreakPoint(validated.firstBreakPoint());
         row.setDecompositionSentence(request.decompositionSentence());
         row.setRemedyStatus(validated.remedyStatus());
@@ -249,10 +249,10 @@ public class ErrorService {
             tag = null;
         }
 
-        if (request.specificBehavior() == null) {
-            throw new ApiException(400, "specific_behavior 不能为空");
-        }
-        if (request.specificBehavior().length() > 50) {
+        String specificBehavior = request.specificBehavior() == null || request.specificBehavior().isBlank()
+                ? ErrorCatalog.specificBehaviorFallback(request.errorType())
+                : request.specificBehavior();
+        if (specificBehavior.length() > 50) {
             throw new ApiException(400, "specific_behavior 不能超过 50 字");
         }
 
@@ -265,18 +265,18 @@ public class ErrorService {
 
         String sentence = request.decompositionSentence();
         if ("DECOMPOSE".equals(request.errorType())) {
-            if (sentence == null || sentence.isEmpty()) {
-                throw new ApiException(400, "DECOMPOSE 类必须填写 decomposition_sentence");
-            }
-            StringBuilder missing = new StringBuilder();
-            for (String keyword : DECOMPOSE_KEYWORDS) {
-                if (!sentence.contains(keyword)) {
-                    missing.append(keyword);
+            // 拆解句改为可选：填了才校验关键词，不填也能记录（只记错因层）
+            if (sentence != null && !sentence.isEmpty()) {
+                StringBuilder missing = new StringBuilder();
+                for (String keyword : DECOMPOSE_KEYWORDS) {
+                    if (!sentence.contains(keyword)) {
+                        missing.append(keyword);
+                    }
                 }
-            }
-            if (!missing.isEmpty()) {
-                throw new ApiException(400,
-                        "拆解句必须同时含「=」「母题」「改」三关键词，缺少：" + missing);
+                if (!missing.isEmpty()) {
+                    throw new ApiException(400,
+                            "拆解句若填写，需同时含「=」「母题」「改」三关键词，缺少：" + missing);
+                }
             }
         } else if (sentence != null && !sentence.isEmpty()) {
             throw new ApiException(400, "仅 DECOMPOSE 类可填写 decomposition_sentence");
@@ -293,7 +293,7 @@ public class ErrorService {
             throw new ApiException(400, "identify_latency_sec 不能小于 0");
         }
 
-        return new Validated(request.errorType(), tag, firstBreakPoint, remedyStatus);
+        return new Validated(request.errorType(), tag, specificBehavior, firstBreakPoint, remedyStatus);
     }
 
     private ErrorDtos.RecordView toView(ErrorAnalysis row) {
@@ -325,6 +325,6 @@ public class ErrorService {
         return Math.round(value * 10000.0) / 10000.0;
     }
 
-    private record Validated(String errorType, String tag, String firstBreakPoint, String remedyStatus) {
+    private record Validated(String errorType, String tag, String specificBehavior, String firstBreakPoint, String remedyStatus) {
     }
 }

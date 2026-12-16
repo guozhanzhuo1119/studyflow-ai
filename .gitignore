@@ -34,3 +34,11 @@ dist/
 .DS_Store
 Thumbs.db
 studyflow-ai-service/.idea/
+
+# 一次性备份 / 大数据包（不进版本库）
+*.tar.gz
+/backup.sql
+/cloud-sync-*.sql
+/.backup-*/
+*.zzz.bak
+/docs/_html/

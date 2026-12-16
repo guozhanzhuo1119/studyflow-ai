@@ -35,24 +35,25 @@
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="100">
+      <el-table-column label="操作" width="180">
         <template #default="scope">
           <el-button size="small" type="primary" :disabled="!scope.row.knowledge_point_id" @click="goPractice(scope.row)">
-            去练习
+            管理知识点
           </el-button>
+          <el-button size="small" type="danger" @click="removeItem(scope.row)">删除</el-button>
         </template>
       </el-table-column>
     </el-table>
 
-    <div v-if="!loading && !items.length" class="empty">还没有错题，去题目详情里做题试试</div>
+    <div v-if="!loading && !items.length" class="empty">还没有错题记录，去知识点页维护题目吧</div>
   </el-card>
 </template>
 
 <script setup>
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { getWrongBook } from '../api'
-import { ElMessage } from 'element-plus'
+import { getWrongBook, deleteWrongBook } from '../api'
+import { ElMessage, ElMessageBox } from 'element-plus'
 
 const router = useRouter()
 const loading = ref(false)
@@ -86,6 +87,17 @@ const formatTime = (value) => (value ? String(value).replace('T', ' ').slice(0, 
 const goPractice = (row) => {
   if (row.knowledge_point_id) {
     router.push(`/knowledge-points/${row.knowledge_point_id}`)
+  }
+}
+
+const removeItem = async (row) => {
+  try {
+    await ElMessageBox.confirm(`确定删除「${row.title}」的错题记录吗？`, '提示', { type: 'warning' })
+    await deleteWrongBook(row.id)
+    ElMessage.success('已删除')
+    await load()
+  } catch (error) {
+    if (error !== 'cancel') ElMessage.error('删除失败')
   }
 }
 

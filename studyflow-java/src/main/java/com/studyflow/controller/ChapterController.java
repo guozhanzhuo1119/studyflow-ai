@@ -1,9 +1,7 @@
 package com.studyflow.controller;
 
 import com.studyflow.dto.ChapterView;
-import com.studyflow.dto.JobDtos;
 import com.studyflow.dto.WriteDtos;
-import com.studyflow.service.AiJobService;
 import com.studyflow.service.CascadeDeleteService;
 import com.studyflow.service.ChapterService;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -23,14 +21,11 @@ import java.util.List;
 public class ChapterController {
 
     private final ChapterService chapterService;
-    private final AiJobService aiJobService;
     private final CascadeDeleteService cascadeDeleteService;
 
     public ChapterController(ChapterService chapterService,
-                             AiJobService aiJobService,
                              CascadeDeleteService cascadeDeleteService) {
         this.chapterService = chapterService;
-        this.aiJobService = aiJobService;
         this.cascadeDeleteService = cascadeDeleteService;
     }
 
@@ -59,15 +54,5 @@ public class ChapterController {
     public WriteDtos.DeleteResponse delete(@PathVariable String chapterId) {
         long deletedProblems = cascadeDeleteService.deleteChapter(chapterId);
         return new WriteDtos.DeleteResponse("删除成功", deletedProblems);
-    }
-
-    /**
-     * P4：出题改为异步任务，立即返回 job_id，前端轮询 GET /api/ai-jobs/{id}。
-     */
-    @PostMapping("/{chapterId}/generate")
-    public JobDtos.GenerateJobResponse generate(
-            @PathVariable String chapterId,
-            @RequestBody(required = false) JobDtos.GenerateRequest request) {
-        return aiJobService.createGenerateJob(chapterId, request);
     }
 }

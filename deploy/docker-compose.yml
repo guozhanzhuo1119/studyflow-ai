@@ -1,0 +1,44 @@
+services:
+  mysql:
+    image: mysql:8.0
+    command: --innodb-buffer-pool-size=256M
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD}
+      MYSQL_DATABASE: studyflow_ai
+    volumes:
+      - ./mysql-data:/var/lib/mysql
+      - ./backup.sql:/docker-entrypoint-initdb.d/01-backup.sql:ro
+    restart: unless-stopped
+
+  java:
+    build:
+      context: .
+      dockerfile: Dockerfile.java
+    environment:
+      DB_URL: jdbc:mysql://mysql:3306/studyflow_ai?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
+      DB_USERNAME: root
+      DB_PASSWORD: ${DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      ALLOW_REGISTER: "false"
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY}
+      UPLOADS_DIR: /app/uploads
+      FRONTEND_DIST: /app/frontend-dist
+    volumes:
+      - ./uploads:/app/uploads
+      - ./frontend/dist:/app/frontend-dist:ro
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      - mysql
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:alpine
+    volumes:
+      - ./frontend/dist:/usr/share/nginx/html:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "80:80"
+    depends_on:
+      - java
+    restart: unless-stopped

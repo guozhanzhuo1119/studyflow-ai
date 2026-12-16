@@ -11,7 +11,7 @@ public class KnowledgePoint {
 
     @TableId(value = "id", type = IdType.INPUT)
     private String id;
-    private String chapterId;
+    private String sectionId;
     private String name;
     private LocalDateTime createdAt;
 
@@ -23,12 +23,12 @@ public class KnowledgePoint {
         this.id = id;
     }
 
-    public String getChapterId() {
-        return chapterId;
+    public String getSectionId() {
+        return sectionId;
     }
 
-    public void setChapterId(String chapterId) {
-        this.chapterId = chapterId;
+    public void setSectionId(String sectionId) {
+        this.sectionId = sectionId;
     }
 
     public String getName() {

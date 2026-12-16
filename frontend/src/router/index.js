@@ -1,14 +1,12 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import Login from '../views/Login.vue'
+import Home from '../views/Home.vue'
 import SubjectList from '../views/SubjectList.vue'
 import ChapterList from '../views/ChapterList.vue'
 import KnowledgePointList from '../views/KnowledgePointList.vue'
 import ProblemList from '../views/ProblemList.vue'
-import VariantList from '../views/VariantList.vue'
-import Chat from '../views/Chat.vue'
-import ErrorAnalysis from '../views/ErrorAnalysis.vue'
-import WrongBook from '../views/WrongBook.vue'
-import KnowledgeBase from '../views/KnowledgeBase.vue'
+import Analysis from '../views/Analysis.vue'
+import Progress from '../views/Progress.vue'
 import Quiz from '../views/Quiz.vue'
 
 const routes = [
@@ -19,6 +17,12 @@ const routes = [
   },
   {
     path: '/',
+    name: 'Home',
+    component: Home,
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/subjects',
     name: 'Subjects',
     component: SubjectList,
     meta: { requiresAuth: true }
@@ -42,39 +46,26 @@ const routes = [
     meta: { requiresAuth: true }
   },
   {
-    path: '/problems/:problemId/variants',
-    name: 'Variants',
-    component: VariantList,
-    meta: { requiresAuth: true }
-  },
-  {
     path: '/quiz',
     name: 'Quiz',
     component: Quiz,
     meta: { requiresAuth: true }
   },
   {
-    path: '/chat',
-    name: 'Chat',
-    component: Chat,
-    meta: { requiresAuth: true }
-  },
-  {
     path: '/errors',
-    name: 'Errors',
-    component: ErrorAnalysis,
+    name: 'Analysis',
+    component: Analysis,
     meta: { requiresAuth: true }
   },
   {
     path: '/wrong-book',
-    name: 'WrongBook',
-    component: WrongBook,
+    redirect: '/errors',
     meta: { requiresAuth: true }
   },
   {
-    path: '/materials',
-    name: 'Materials',
-    component: KnowledgeBase,
+    path: '/progress',
+    name: 'Progress',
+    component: Progress,
     meta: { requiresAuth: true }
   }
 ]

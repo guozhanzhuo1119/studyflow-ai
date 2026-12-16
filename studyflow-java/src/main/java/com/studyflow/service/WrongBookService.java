@@ -1,15 +1,18 @@
 package com.studyflow.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.studyflow.common.ApiException;
 import com.studyflow.dto.WrongBookDtos;
 import com.studyflow.entity.Chapter;
 import com.studyflow.entity.KnowledgePoint;
 import com.studyflow.entity.Problem;
+import com.studyflow.entity.Section;
 import com.studyflow.entity.Subject;
 import com.studyflow.entity.WrongBook;
 import com.studyflow.mapper.ChapterMapper;
 import com.studyflow.mapper.KnowledgePointMapper;
 import com.studyflow.mapper.ProblemMapper;
+import com.studyflow.mapper.SectionMapper;
 import com.studyflow.mapper.SubjectMapper;
 import com.studyflow.mapper.WrongBookMapper;
 import org.springframework.stereotype.Service;
@@ -26,17 +29,29 @@ public class WrongBookService {
     private final KnowledgePointMapper knowledgePointMapper;
     private final ChapterMapper chapterMapper;
     private final SubjectMapper subjectMapper;
+    private final SectionMapper sectionMapper;
 
     public WrongBookService(WrongBookMapper wrongBookMapper,
                             ProblemMapper problemMapper,
                             KnowledgePointMapper knowledgePointMapper,
                             ChapterMapper chapterMapper,
-                            SubjectMapper subjectMapper) {
+                            SubjectMapper subjectMapper,
+                            SectionMapper sectionMapper) {
         this.wrongBookMapper = wrongBookMapper;
         this.problemMapper = problemMapper;
         this.knowledgePointMapper = knowledgePointMapper;
         this.chapterMapper = chapterMapper;
         this.subjectMapper = subjectMapper;
+        this.sectionMapper = sectionMapper;
+    }
+
+    /** 删除一条错题本记录 */
+    public void delete(Long id) {
+        WrongBook row = wrongBookMapper.selectById(id);
+        if (row == null) {
+            throw new ApiException(404, "错题记录不存在");
+        }
+        wrongBookMapper.deleteById(id);
     }
 
     public WrongBookDtos.ListResponse list(Boolean mastered, String targetType) {
@@ -97,9 +112,14 @@ public class WrongBookService {
                 if (knowledgePoint != null) {
                     knowledgePointId = knowledgePoint.getId();
                     knowledgePointName = knowledgePoint.getName();
-                    Chapter chapter = knowledgePoint.getChapterId() == null
-                            ? null
-                            : chapterMapper.selectById(knowledgePoint.getChapterId());
+                    Chapter chapter = null;
+                    if (knowledgePoint.getSectionId() != null) {
+                        // 知识点现挂小节下，经 小节 -> 章节 上溯
+                        Section section = sectionMapper.selectById(knowledgePoint.getSectionId());
+                        chapter = section == null || section.getChapterId() == null
+                                ? null
+                                : chapterMapper.selectById(section.getChapterId());
+                    }
                     if (chapter != null) {
                         chapterId = chapter.getId();
                         chapterName = chapter.getName();

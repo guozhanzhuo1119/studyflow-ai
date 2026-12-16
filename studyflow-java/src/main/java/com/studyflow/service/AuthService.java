@@ -9,8 +9,11 @@ import com.studyflow.dto.TokenResponse;
 import com.studyflow.entity.User;
 import com.studyflow.mapper.UserMapper;
 import com.studyflow.security.JwtService;
+import com.studyflow.security.LoginRateLimiter;
 import io.jsonwebtoken.Claims;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
@@ -25,13 +28,26 @@ public class AuthService {
 
     private final UserMapper userMapper;
     private final JwtService jwtService;
+    private final LoginRateLimiter rateLimiter;
+    private final boolean allowRegister;
+    private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder(10);
 
-    public AuthService(UserMapper userMapper, JwtService jwtService) {
+    public AuthService(UserMapper userMapper,
+                       JwtService jwtService,
+                       LoginRateLimiter rateLimiter,
+                       @Value("${studyflow.auth.allow-register:false}") boolean allowRegister) {
         this.userMapper = userMapper;
         this.jwtService = jwtService;
+        this.rateLimiter = rateLimiter;
+        this.allowRegister = allowRegister;
     }
 
     public TokenResponse register(RegisterRequest request) {
+        // 单用户系统：注册默认关闭（ALLOW_REGISTER=false）；
+        // 例外：用户表为空时允许注册一次，用于全新部署建第一个账号
+        if (!allowRegister && userMapper.selectCount(null) > 0) {
+            throw new ApiException(403, "注册已关闭");
+        }
         Long existing = userMapper.selectCount(
                 new LambdaQueryWrapper<User>().eq(User::getUsername, request.username()));
         if (existing != null && existing > 0) {
@@ -41,8 +57,8 @@ public class AuthService {
         User user = new User();
         user.setId("user-" + shortUuid());
         user.setUsername(request.username());
-        // 旧库与旧接口使用 SHA-256，保持一致，避免既有账号无法登录
-        user.setPasswordHash(sha256Hex(request.password()));
+        // 新账号一律 BCrypt（自带盐、可调强度）；旧 SHA-256 账号在登录时自动升级
+        user.setPasswordHash(encoder.encode(request.password()));
         user.setEmail(request.email());
         user.setCreatedAt(LocalDateTime.now());
 
@@ -54,12 +70,17 @@ public class AuthService {
         return tokenResponse(user);
     }
 
-    public TokenResponse login(LoginRequest request) {
+    public TokenResponse login(LoginRequest request, String clientIp) {
+        // 限流键 = IP + 用户名：不同账号互不影响，同一个账号被爆破也不波及其他用户
+        String clientKey = clientIp + "|" + request.username();
+        rateLimiter.check(clientKey);
         User user = userMapper.selectOne(
                 new LambdaQueryWrapper<User>().eq(User::getUsername, request.username()));
-        if (user == null || !passwordMatches(request.password(), user.getPasswordHash())) {
+        if (user == null || !passwordMatches(user, request.password())) {
+            rateLimiter.onFailure(clientKey);
             throw new ApiException(401, "用户名或密码错误");
         }
+        rateLimiter.onSuccess(clientKey);
         return tokenResponse(user);
     }
 
@@ -82,13 +103,27 @@ public class AuthService {
         return new TokenResponse(token, "bearer", user.getId(), user.getUsername());
     }
 
-    private static boolean passwordMatches(String plainPassword, String storedHash) {
-        if (storedHash == null) {
+    /**
+     * 密码校验 + 无感升级：
+     * - 旧库是 SHA-256 无盐 hash，校验通过后当场改存 BCrypt
+     * - 新库是 BCrypt（$2 开头），直接 matches
+     */
+    private boolean passwordMatches(User user, String plainPassword) {
+        String storedHash = user.getPasswordHash();
+        if (storedHash == null || storedHash.isEmpty()) {
             return false;
+        }
+        if (storedHash.startsWith("$2")) {
+            return encoder.matches(plainPassword, storedHash);
         }
         byte[] expected = sha256Hex(plainPassword).getBytes(StandardCharsets.US_ASCII);
         byte[] actual = storedHash.getBytes(StandardCharsets.US_ASCII);
-        return MessageDigest.isEqual(expected, actual);
+        boolean ok = MessageDigest.isEqual(expected, actual);
+        if (ok) {
+            user.setPasswordHash(encoder.encode(plainPassword));
+            userMapper.updateById(user);
+        }
+        return ok;
     }
 
     private static String sha256Hex(String text) {

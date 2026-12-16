@@ -48,6 +48,12 @@ public class ProblemController {
         return problemService.create(request);
     }
 
+    /** 学习 Agent 录题提交：预览确认后写全字段；撤销仍走 DELETE /api/problems/{id}。 */
+    @PostMapping("/agent-commit")
+    public ProblemView createFromAgent(@RequestBody WriteDtos.ProblemAgentRequest request) {
+        return problemService.createFromAgent(request);
+    }
+
     @PutMapping("/{problemId}")
     public ProblemView update(@PathVariable String problemId,
                               @RequestBody WriteDtos.ProblemRequest request) {

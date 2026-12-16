@@ -30,8 +30,10 @@ public class KnowledgePointController {
     }
 
     @GetMapping
-    public List<KnowledgePointView> list(@RequestParam(value = "chapter_id", required = false) String chapterId) {
-        return knowledgePointService.list(chapterId);
+    public List<KnowledgePointView> list(
+            @RequestParam(value = "chapter_id", required = false) String chapterId,
+            @RequestParam(value = "section_id", required = false) String sectionId) {
+        return knowledgePointService.list(chapterId, sectionId);
     }
 
     @GetMapping("/{knowledgePointId}")

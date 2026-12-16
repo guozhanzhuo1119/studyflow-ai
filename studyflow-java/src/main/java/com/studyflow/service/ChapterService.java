@@ -6,9 +6,11 @@ import com.studyflow.dto.ChapterView;
 import com.studyflow.dto.WriteDtos;
 import com.studyflow.entity.Chapter;
 import com.studyflow.entity.KnowledgePoint;
+import com.studyflow.entity.Section;
 import com.studyflow.entity.Subject;
 import com.studyflow.mapper.ChapterMapper;
 import com.studyflow.mapper.KnowledgePointMapper;
+import com.studyflow.mapper.SectionMapper;
 import com.studyflow.mapper.SubjectMapper;
 import org.springframework.stereotype.Service;
 
@@ -22,13 +24,16 @@ public class ChapterService {
 
     private final ChapterMapper chapterMapper;
     private final SubjectMapper subjectMapper;
+    private final SectionMapper sectionMapper;
     private final KnowledgePointMapper knowledgePointMapper;
 
     public ChapterService(ChapterMapper chapterMapper,
                           SubjectMapper subjectMapper,
+                          SectionMapper sectionMapper,
                           KnowledgePointMapper knowledgePointMapper) {
         this.chapterMapper = chapterMapper;
         this.subjectMapper = subjectMapper;
+        this.sectionMapper = sectionMapper;
         this.knowledgePointMapper = knowledgePointMapper;
     }
 
@@ -87,8 +92,14 @@ public class ChapterService {
         Subject subject = chapter.getSubjectId() == null
                 ? null
                 : subjectMapper.selectById(chapter.getSubjectId());
-        Long knowledgePointCount = knowledgePointMapper.selectCount(
-                new LambdaQueryWrapper<KnowledgePoint>().eq(KnowledgePoint::getChapterId, chapter.getId()));
+        // 知识点现挂小节下，章节的知识点数 = 其所有小节的知识点数之和
+        List<String> sectionIds = sectionMapper.selectList(
+                        new LambdaQueryWrapper<Section>().eq(Section::getChapterId, chapter.getId()))
+                .stream().map(Section::getId).toList();
+        Long knowledgePointCount = sectionIds.isEmpty()
+                ? 0L
+                : knowledgePointMapper.selectCount(new LambdaQueryWrapper<KnowledgePoint>()
+                        .in(KnowledgePoint::getSectionId, sectionIds));
         return new ChapterView(
                 chapter.getId(),
                 chapter.getSubjectId(),

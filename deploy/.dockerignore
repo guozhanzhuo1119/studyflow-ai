@@ -1,0 +1,6 @@
+# java 服务的 build context 是 /opt/studyflow（整个部署目录）
+# Dockerfile.java 只需要 app.jar，其余一律排除，
+# 避免每次 build 都传输 mysql-data / ai 源码 / 前端 / 备份包等无用数据。
+*
+!app.jar
+!Dockerfile.java

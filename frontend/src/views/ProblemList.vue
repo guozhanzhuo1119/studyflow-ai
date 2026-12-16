@@ -66,8 +66,6 @@
             <el-button type="warning" size="small" @click="openWrongDialog(scope.row)">错</el-button>
             <el-button size="small" @click="recordAttempt(scope.row, 'giveup')">放弃</el-button>
             <el-button type="primary" size="small" @click="showDetailDialog(scope.row)">查看</el-button>
-            <el-button type="primary" size="small" @click="goVariants(scope.row)">变题</el-button>
-            <el-button size="small" @click="openRecommend(scope.row)">AI 推荐</el-button>
             <el-button size="small" @click="goError(scope.row)">错因归因</el-button>
             <el-button size="small" @click="openEdit(scope.row)">编辑</el-button>
             <el-button type="danger" size="small" @click="removeFn(scope.row)">删除</el-button>
@@ -85,17 +83,30 @@
         <el-form-item label="题目正文">
           <div style="width: 100%">
             <div style="margin-bottom: 6px; display: flex; gap: 8px; align-items: center">
-              <span style="color: #909399; font-size: 13px">Markdown 支持：KaTeX 公式 `$...$`、`$$...$$`，图片 `![](uploads/xxx.png)`</span>
-              <el-upload :show-file-list="false" :auto-upload="false" :on-change="insertImage" accept="image/*">
-                <el-button size="small" plain>插入图片</el-button>
+              <span style="color: #909399; font-size: 13px">支持 Markdown、KaTeX 公式；图片上传后会插入到光标位置</span>
+              <el-upload
+                ref="imageUpload"
+                :show-file-list="false"
+                :auto-upload="false"
+                :disabled="uploadingImage"
+                :on-change="insertImage"
+                accept="image/png,image/jpeg,image/gif,image/webp,image/bmp"
+              >
+                <el-button size="small" plain :loading="uploadingImage">插入图片</el-button>
               </el-upload>
             </div>
             <el-input
+              ref="contentInput"
               v-model="form.content"
               type="textarea"
               :rows="8"
-              placeholder="例如：&#10;求极限 $\lim_{x \to 0} \frac{\sin x}{x}$&#10;&#10;![](uploads/problem_xxx.png)&#10;&#10;选项：A. 0 B. 1 C. ∞ D. 不存在"
+              placeholder="例如：&#10;求极限 $\lim_{x \to 0} \frac{\sin x}{x}$&#10;&#10;点「插入图片」可上传题目截图&#10;&#10;选项：A. 0 B. 1 C. ∞ D. 不存在"
             />
+            <el-collapse v-if="form.content" style="margin-top: 8px">
+              <el-collapse-item title="预览（图片 / 公式）" name="preview">
+                <MarkdownViewer :source="form.content" />
+              </el-collapse-item>
+            </el-collapse>
           </div>
         </el-form-item>
         <el-form-item label="来源">
@@ -155,28 +166,7 @@
         来源：{{ detailData.source || '-' }} · 标签：{{ detailData.tags || '-' }}
       </div>
       <template #footer>
-        <el-button @click="askXinyuehu">问心月狐</el-button>
         <el-button @click="showDetail = false">关闭</el-button>
-      </template>
-    </el-dialog>
-
-    <!-- AI 推荐 -->
-    <el-dialog v-model="showRecommend" title="AI 推荐变题" width="720px">
-      <div v-if="recommendLoading" style="text-align: center; padding: 30px">正在检索相似题并生成推荐...</div>
-      <div v-else>
-        <div v-for="(item, index) in recommendations" :key="index" class="recommend-item">
-          <div class="recommend-title">{{ item.title }}</div>
-          <div class="recommend-meta">
-            难度：{{ item.difficulty || '未知' }}
-            <span v-if="item.link"> · <a v-if="isUrl(item.link)" :href="item.link" target="_blank" rel="noopener">题目链接</a><template v-else>{{ item.link }}</template></span>
-          </div>
-          <div class="recommend-reason">{{ item.reason }}</div>
-          <el-button size="small" type="primary" plain @click="saveOne(item, index)">保存为变题</el-button>
-        </div>
-      </div>
-      <template #footer>
-        <el-button @click="showRecommend = false">关闭</el-button>
-        <el-button type="primary" :disabled="!recommendations.length" @click="saveAll">全部保存为变题</el-button>
       </template>
     </el-dialog>
 
@@ -246,18 +236,15 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   getProblems, getKnowledgePoint, createProblem, updateProblem, deleteProblem,
-  searchProblems, recommend, createVariant, importProblems, uploadImage,
+  searchProblems, importProblems, uploadImage,
   createAttempt, getAttemptOverview, getErrorMeta
 } from '../api'
 import MarkdownViewer from '../components/MarkdownViewer.vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-
-// 只有完整 URL 才当链接渲染，否则相对路径会跳到错误页面
-const isUrl = (value) => /^https?:\/\/\S+/i.test((value || '').trim())
 
 const route = useRoute()
 const router = useRouter()
@@ -272,6 +259,9 @@ const showDialog = ref(false)
 const editingId = ref('')
 const form = ref({ title: '', content: '', source: '', tags: '' })
 const saving = ref(false)
+const contentInput = ref(null)
+const imageUpload = ref(null)
+const uploadingImage = ref(false)
 
 const showDetail = ref(false)
 const detailData = ref({})
@@ -290,11 +280,6 @@ const wrongTarget = ref(null)
 const wrongType = ref('')
 const wrongNote = ref('')
 const errorTypes = ref([])
-
-const showRecommend = ref(false)
-const recommendLoading = ref(false)
-const recommendations = ref([])
-const recommendProblemId = ref('')
 
 const showImport = ref(false)
 const importText = ref('')
@@ -460,17 +445,6 @@ const showDetailDialog = (row) => {
   showDetail.value = true
 }
 
-const askXinyuehu = () => {
-  showDetail.value = false
-  router.push({
-    path: '/chat',
-    query: {
-      question_id: detailData.value.id,
-      question_title: detailData.value.title
-    }
-  })
-}
-
 const submitChoice = async () => {
   submittingAnswer.value = true
   try {
@@ -496,17 +470,53 @@ const submitChoice = async () => {
 
 const optionLabel = (index) => ['A', 'B', 'C', 'D'][index] || String(index + 1)
 
+const MAX_IMAGE_SIZE = 20 * 1024 * 1024
+
+// 把 Markdown 图片语法插到光标位置，而不是永远追加到末尾
+const insertAtCursor = (snippet) => {
+  const el = contentInput.value?.textarea
+  const current = form.value.content || ''
+  if (!el) {
+    form.value.content = current ? `${current.trimEnd()}\n\n${snippet}\n` : `${snippet}\n`
+    return
+  }
+  const start = el.selectionStart ?? current.length
+  const end = el.selectionEnd ?? start
+  const before = current.slice(0, start)
+  const after = current.slice(end)
+  const lead = before && !before.endsWith('\n') ? '\n\n' : ''
+  const tail = after && !after.startsWith('\n') ? '\n\n' : '\n'
+  const inserted = `${lead}${snippet}${tail}`
+  form.value.content = before + inserted + after
+  nextTick(() => {
+    el.focus()
+    const pos = start + inserted.length
+    el.setSelectionRange(pos, pos)
+  })
+}
+
 const insertImage = async (uploadFile) => {
-  const file = uploadFile.raw
+  const file = uploadFile?.raw
   if (!file) return
+  if (!file.type.startsWith('image/')) {
+    ElMessage.warning('请选择图片文件')
+    return
+  }
+  if (file.size > MAX_IMAGE_SIZE) {
+    ElMessage.warning('图片不能超过 20MB')
+    return
+  }
+  uploadingImage.value = true
   try {
-    ElMessage.info('上传中...')
     const res = await uploadImage(file)
-    const url = res.data.url
-    form.value.content = (form.value.content || '').trimEnd() + `\n\n![](${url})\n`
+    insertAtCursor(`![图片](${res.data.url})`)
     ElMessage.success('已插入图片')
   } catch (error) {
-    ElMessage.error('图片上传失败')
+    ElMessage.error(error.response?.data?.detail || '图片上传失败')
+  } finally {
+    uploadingImage.value = false
+    // 清掉内部文件列表，方便连续两次选择同一张图
+    imageUpload.value?.clearFiles()
   }
 }
 
@@ -542,64 +552,12 @@ const submit = async () => {
 
 const removeFn = async (row) => {
   try {
-    await ElMessageBox.confirm(`确定删除「${row.title}」吗？它下面的变题也会一起删除。`, '提示', { type: 'warning' })
+    await ElMessageBox.confirm(`确定删除「${row.title}」吗？`, '提示', { type: 'warning' })
     await deleteProblem(row.id)
     ElMessage.success('删除成功')
     loadProblems()
   } catch (error) {
     if (error !== 'cancel') ElMessage.error('删除失败')
-  }
-}
-
-const openRecommend = async (row) => {
-  recommendProblemId.value = row.id
-  recommendations.value = []
-  showRecommend.value = true
-  recommendLoading.value = true
-  try {
-    const res = await recommend(row.id, 5)
-    recommendations.value = res.data.recommendations || []
-  } catch (error) {
-    ElMessage.error('AI 推荐失败，请稍后重试')
-    showRecommend.value = false
-  } finally {
-    recommendLoading.value = false
-  }
-}
-
-const saveOne = async (item, index) => {
-  try {
-    await createVariant({
-      problem_id: recommendProblemId.value,
-      title: item.title,
-      difficulty: item.difficulty,
-      link: item.link,
-      reason: item.reason
-    })
-    ElMessage.success('已保存为变题')
-    recommendations.value.splice(index, 1)
-  } catch (error) {
-    ElMessage.error('保存失败')
-  }
-}
-
-const saveAll = async () => {
-  if (!recommendations.value.length) return
-  try {
-    const items = [...recommendations.value]
-    for (const item of items) {
-      await createVariant({
-        problem_id: recommendProblemId.value,
-        title: item.title,
-        difficulty: item.difficulty,
-        link: item.link,
-        reason: item.reason
-      })
-    }
-    ElMessage.success(`已保存 ${items.length} 道变题`)
-    recommendations.value = []
-  } catch (error) {
-    ElMessage.error('保存失败')
   }
 }
 
@@ -635,10 +593,6 @@ const submitImport = async () => {
   } finally {
     importing.value = false
   }
-}
-
-const goVariants = (row) => {
-  router.push(`/problems/${row.id}/variants`)
 }
 
 const goError = (row) => {
@@ -686,25 +640,5 @@ const goBack = () => {
   display: flex;
   align-items: center;
   gap: 16px;
-}
-.recommend-item {
-  border: 1px solid #ebeef5;
-  border-radius: 6px;
-  padding: 12px;
-  margin-bottom: 12px;
-}
-.recommend-title {
-  font-weight: bold;
-  margin-bottom: 6px;
-}
-.recommend-meta {
-  color: #909399;
-  font-size: 13px;
-  margin-bottom: 6px;
-}
-.recommend-reason {
-  color: #606266;
-  font-size: 14px;
-  margin-bottom: 10px;
 }
 </style>

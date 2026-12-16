@@ -7,7 +7,7 @@
             {{ subjectName || '章节' }} · 章节列表
           </span>
           <div>
-            <el-button @click="router.push('/')">返回科目</el-button>
+            <el-button @click="router.push('/subjects')">返回科目</el-button>
             <el-button type="primary" @click="openAdd">新建章节</el-button>
           </div>
         </div>
@@ -21,7 +21,6 @@
         <el-table-column label="操作" width="440">
           <template #default="scope">
             <el-button type="primary" size="small" @click="goToKnowledgePoints(scope.row)">查看知识点</el-button>
-            <el-button type="success" size="small" @click="openGenerate(scope.row)">AI 出题</el-button>
             <el-button size="small" @click="openEdit(scope.row)">编辑</el-button>
             <el-button type="danger" size="small" @click="removeFn(scope.row)">删除</el-button>
           </template>
@@ -44,42 +43,13 @@
       </template>
     </el-dialog>
 
-    <!-- AI 出题：按章节正文生成单项选择题 -->
-    <el-dialog v-model="showGenerate" :title="`AI 出题 · ${genTarget?.name || ''}`" width="460px">
-      <el-form label-width="90px">
-        <el-form-item label="题目数量">
-          <el-input-number v-model="genForm.count" :min="1" :max="10" />
-        </el-form-item>
-        <el-form-item label="难度">
-          <el-select v-model="genForm.difficulty" style="width: 160px">
-            <el-option v-for="item in difficultyOptions" :key="item.value" :label="item.label" :value="item.value" />
-          </el-select>
-        </el-form-item>
-      </el-form>
-      <el-alert
-        title="AI 出题中，约 1~2 分钟；题目正文取自知识库中该科目教材的对应章节，请先确认已完成「解析章节」"
-        type="info"
-        :closable="false"
-        style="margin-bottom: 12px"
-      />
-      <el-alert
-        v-if="genResult"
-        :title="`成功生成 ${genResult.generated} 道，丢弃 ${genResult.dropped} 道，本章现有 ${genResult.total_in_chapter} 道`"
-        type="success"
-        :closable="false"
-      />
-      <template #footer>
-        <el-button :disabled="generating" @click="showGenerate = false">关闭</el-button>
-        <el-button type="primary" :loading="generating" @click="submitGenerate">开始生成</el-button>
-      </template>
-    </el-dialog>
   </div>
 </template>
 
 <script setup>
 import { ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { getChapters, getSubject, createChapter, updateChapter, deleteChapter, generateChapterQuestions, waitForAiJob } from '../api'
+import { getChapters, getSubject, createChapter, updateChapter, deleteChapter } from '../api'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
 const route = useRoute()
@@ -89,45 +59,6 @@ const subjectName = ref('')
 const showDialog = ref(false)
 const editingId = ref('')
 const form = ref({ name: '', order_num: 0 })
-
-// AI 出题
-const showGenerate = ref(false)
-const generating = ref(false)
-const genTarget = ref(null)
-const genResult = ref(null)
-const genForm = ref({ count: 5, difficulty: 3 })
-const difficultyOptions = [
-  { value: 1, label: '1 · 很简单' },
-  { value: 2, label: '2 · 简单' },
-  { value: 3, label: '3 · 中等' },
-  { value: 4, label: '4 · 较难' },
-  { value: 5, label: '5 · 很难' }
-]
-
-const openGenerate = (row) => {
-  genTarget.value = row
-  genResult.value = null
-  genForm.value = { count: 5, difficulty: 3 }
-  showGenerate.value = true
-}
-
-const submitGenerate = async () => {
-  generating.value = true
-  genResult.value = null
-  try {
-    const res = await generateChapterQuestions(genTarget.value.id, genForm.value)
-    const job = await waitForAiJob(res.data?.job_id)
-    genResult.value = job.result || {}
-    ElMessage.success(`已生成 ${genResult.value.generated ?? 0} 道题`)
-    // 题目入库后刷新章节树的知识点数
-    await loadChapters()
-  } catch (error) {
-    const detail = error.response?.data?.detail
-    ElMessage.error(detail || error.message || '生成失败，请稍后重试')
-  } finally {
-    generating.value = false
-  }
-}
 
 onMounted(() => {
   loadChapters()

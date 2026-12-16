@@ -72,13 +72,13 @@
         </div>
       </template>
 
-      <!-- 决策树问答：不让用户直接选六类下拉框 -->
+      <!-- 决策树问答：跑完即弹确认框落库，不再有补录表单 -->
       <div v-if="wizardActive" class="wizard">
         <el-steps :active="stepIndex" simple style="margin-bottom: 20px">
-          <el-step v-for="s in meta.decision_tree" :key="s.step" :title="`Q${s.step}`" />
+          <el-step v-for="s in meta.decision_tree" :key="s.step" :title="`第${s.step}层`" />
         </el-steps>
 
-        <div class="wizard-question">{{ currentQuestion }}</div>
+        <div class="wizard-question">第{{ currentStepNo }}层 · {{ currentQuestion }}</div>
         <div class="wizard-actions">
           <el-button type="primary" size="large" @click="answer(true)">是</el-button>
           <el-button size="large" @click="answer(false)">否</el-button>
@@ -86,72 +86,7 @@
         </div>
       </div>
 
-      <!-- 决策树得出错因后的补录表单 -->
-      <div v-else-if="decidedType" class="form-block">
-        <el-alert
-          :title="`决策树结论：${decidedTypeName}（以决策树为准，自评原话可写入备注）`"
-          type="success"
-          :closable="false"
-          style="margin-bottom: 16px"
-        />
-
-        <el-form :model="form" label-width="110px">
-          <el-form-item label="题目">
-            <el-input v-model="form.problem_title" disabled />
-          </el-form-item>
-          <el-form-item label="知识点">
-            <el-input v-model="form.topic" placeholder="例如：链表" />
-          </el-form-item>
-          <el-form-item label="母题">
-            <el-input v-model="form.mother_problem" placeholder="例如：LC-206" />
-          </el-form-item>
-          <el-form-item label="具体表现">
-            <el-input
-              v-model="form.specific_behavior"
-              maxlength="50"
-              show-word-limit
-              placeholder="一句话说清错在哪，≤50 字"
-            />
-          </el-form-item>
-
-          <!-- DECOMPOSE 类强制写拆解句，且必须含「=」「母题」「改」 -->
-          <el-form-item v-if="decidedType === 'DECOMPOSE'" label="拆解句">
-            <el-input
-              v-model="form.decomposition_sentence"
-              type="textarea"
-              :rows="2"
-              placeholder="例如：24 = 206 + 区间长度固定为2 + prev每组后移到组尾"
-            />
-            <div class="hint">必须同时包含「=」「母题」「改」三个关键词</div>
-          </el-form-item>
-
-          <el-form-item v-if="decidedType === 'OPERATE'" label="语法坑">
-            <el-checkbox v-model="syncSyntaxTag">
-              打 SYNTAX 标签<span v-if="syntaxSuggested" class="hint-inline">（检测到语言坑关键词，建议勾选）</span>
-            </el-checkbox>
-          </el-form-item>
-
-          <el-form-item label="识别耗时">
-            <el-input-number v-model="form.identify_latency_sec" :min="0" :max="600" />
-            <span class="hint-inline">从看题到说出「这是 XX 母题」的秒数</span>
-          </el-form-item>
-
-          <el-form-item label="补救动作">
-            <el-input v-model="form.remedy_action" placeholder="例如：回看 92 的 pre->next 接回逻辑" />
-          </el-form-item>
-
-          <el-form-item label="自评原话">
-            <el-input v-model="form.user_note" type="textarea" :rows="2" placeholder="可选，保留你自己的描述" />
-          </el-form-item>
-        </el-form>
-
-        <div class="footer-actions">
-          <el-button @click="resetWizard">取消</el-button>
-          <el-button type="primary" :loading="saving" @click="submit">保存归因</el-button>
-        </div>
-      </div>
-
-      <el-empty v-else description="点击「开始归因」，按决策树一步步定位错因" />
+      <el-empty v-else description="点击「开始归因」，按决策树定位错因，跑完即可记录" />
     </el-card>
 
     <!-- 归因历史 -->
@@ -159,13 +94,14 @@
       <template #header><span class="title">归因记录</span></template>
       <el-table :data="records" stripe style="width: 100%">
         <el-table-column prop="problem_title" label="题目" min-width="160" />
-        <el-table-column label="错因" width="110">
+        <el-table-column label="错因层" width="140">
           <template #default="scope">
-            <el-tag :type="errorTagType(scope.row.error_type)">{{ scope.row.error_type_name }}</el-tag>
+            <el-tag :type="errorTagType(scope.row.error_type)">
+              第{{ layerOf(scope.row.error_type) }}层 · {{ scope.row.error_type_name }}
+            </el-tag>
           </template>
         </el-table-column>
         <el-table-column prop="specific_behavior" label="具体表现" min-width="200" />
-        <el-table-column prop="decomposition_sentence" label="拆解句" min-width="220" />
         <el-table-column label="补救" width="100">
           <template #default="scope">
             <el-tag :type="scope.row.remedy_status === '已补' ? 'success' : 'warning'">
@@ -192,7 +128,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -218,31 +154,14 @@ const simulateMode = ref(false)
 const wizardActive = ref(false)
 const stepIndex = ref(0)
 const answers = ref([])
-const decidedType = ref('')
-const decidedTypeName = ref('')
-const syntaxSuggested = ref(false)
-const syncSyntaxTag = ref(false)
 const saving = ref(false)
 const currentProblem = ref(null)
 
-const form = reactive({
-  problem_id: '',
-  problem_title: '',
-  topic: '',
-  mother_problem: '',
-  specific_behavior: '',
-  decomposition_sentence: '',
-  remedy_action: '',
-  user_note: '',
-  identify_latency_sec: 0
-})
-
 const practiceMode = computed(() => !simulateMode.value)
 
-const currentQuestion = computed(() => {
-  const step = meta.value.decision_tree[stepIndex.value]
-  return step ? step.question : ''
-})
+const currentStep = computed(() => meta.value.decision_tree[stepIndex.value] || null)
+const currentQuestion = computed(() => currentStep.value ? currentStep.value.question : '')
+const currentStepNo = computed(() => currentStep.value ? currentStep.value.step : stepIndex.value + 1)
 
 const latencyText = computed(() =>
   stats.value.identify_latency_avg_sec == null ? '—' : stats.value.identify_latency_avg_sec
@@ -255,6 +174,15 @@ const TYPE_COLORS = {
   OPERATE: '#909399',
   BOUNDARY: '#67c23a',
   EFFICIENCY: '#8e44ad'
+}
+
+const BEHAVIOR_HINT = {
+  READ: "例如：没看清问的是求 F''(1)",
+  IDENTIFY: '例如：没看出要用变上限积分求导',
+  DECOMPOSE: '例如：会套公式但二次求导漏了链式法则',
+  OPERATE: '例如：符号算错',
+  BOUNDARY: '例如：漏了 x=0 的情况',
+  EFFICIENCY: '例如：方法对但步骤太绕'
 }
 
 const distributionRows = computed(() => {
@@ -272,13 +200,22 @@ const distributionRows = computed(() => {
   })
 })
 
+const layerOf = (code) => {
+  const idx = (meta.value.error_types || []).findIndex((t) => t.code === code)
+  return idx >= 0 ? idx + 1 : '?'
+}
+
+const codeName = (code) => {
+  const found = (meta.value.error_types || []).find((t) => t.code === code)
+  return found ? found.name : code
+}
+
 onMounted(async () => {
   await loadMeta()
   await loadProblems()
   await loadStatistics()
   await loadRecords()
 
-  // 从题目列表跳过来时，直接进入归因
   const problemId = route.query.problem_id
   if (problemId) {
     const target = problems.value.find((p) => p.id === problemId)
@@ -335,7 +272,6 @@ const startWizard = async () => {
   wizardActive.value = true
 }
 
-// 选一道要归因的题
 const pickProblem = () => {
   return new Promise((resolve) => {
     if (!problems.value.length) {
@@ -343,7 +279,7 @@ const pickProblem = () => {
       resolve(null)
       return
     }
-    ElMessageBox.prompt('输入题目 ID（可从题目列表复制）', '选择要归因的题目', {
+    ElMessageBox.prompt('输入题目 ID（可从题目列表复制，或输入标题关键字）', '选择要归因的题目', {
       confirmButtonText: '确定',
       cancelButtonText: '取消'
     })
@@ -363,104 +299,79 @@ const pickProblem = () => {
 }
 
 const answer = async (yes) => {
-  answers.value.push(yes)
-  const step = meta.value.decision_tree[stepIndex.value]
+  const step = currentStep.value
   if (!step) return
+  answers.value.push(yes)
 
-  // 命中即停：以决策树为准
-  if (yes === step.match_answer) {
-    try {
-      const res = await decideErrorType(answers.value, form.specific_behavior)
-      decidedType.value = res.data.error_type
-      const found = meta.value.error_types.find((t) => t.code === res.data.error_type)
-      decidedTypeName.value = found ? found.name : res.data.error_type
-      syntaxSuggested.value = res.data.suggest_syntax_tag
-      syncSyntaxTag.value = res.data.suggest_syntax_tag
-    } catch (error) {
-      ElMessage.error('决策树判定失败')
-      return
-    }
+  const hit = yes === step.match_answer
+  const atEnd = !hit && step.next_step == null
 
-    Object.assign(form, {
-      problem_id: currentProblem.value.id,
-      problem_title: currentProblem.value.title,
-      topic: currentProblem.value.tags || ''
-    })
-    wizardActive.value = false
+  if (!hit && !atEnd) {
+    stepIndex.value = meta.value.decision_tree.findIndex((s) => s.step === step.next_step)
     return
   }
 
-  // 未命中，继续下一问
-  if (step.next_step == null) {
-    ElMessage.info('已到决策树末端')
+  // 命中或走到末端：判定错因，弹确认框落库（末端由后端兜底给结论，不再白跑）
+  try {
+    const res = await decideErrorType(answers.value, '')
+    const code = res.data.error_type
+    await confirmAndSave(code, codeName(code), layerOf(code))
+  } catch (error) {
+    if (error !== 'cancel' && error !== 'close') {
+      ElMessage.error('决策树判定失败')
+      resetWizard()
+    }
+  }
+}
+
+const confirmAndSave = async (code, name, level) => {
+  let behavior = ''
+  try {
+    const { value } = await ElMessageBox.prompt(
+      `这道题的问题出在第 ${level} 层：<b>${name}</b><br/><span style="color:#909399;font-size:12px">写一句话记下具体表现（可选，≤50字），不写就用错因名</span>`,
+      '确认归因记录',
+      {
+        dangerouslyUseHTMLString: true,
+        confirmButtonText: '确认记录',
+        cancelButtonText: '取消',
+        inputPlaceholder: BEHAVIOR_HINT[code] || '一句话说清错在哪',
+        inputValidator: (v) => (!v || v.length <= 50) ? true : '最多 50 个字'
+      }
+    )
+    behavior = (value || '').trim()
+  } catch (error) {
     resetWizard()
     return
   }
-  stepIndex.value = meta.value.decision_tree.findIndex((s) => s.step === step.next_step)
+
+  saving.value = true
+  try {
+    await createError({
+      problem_id: currentProblem.value.id,
+      problem_title: currentProblem.value.title,
+      topic: currentProblem.value.tags || null,
+      error_type: code,
+      specific_behavior: behavior || name,
+      remedy_status: '待补',
+      reviewed: false
+    })
+    ElMessage.success(`已记录：第 ${level} 层 · ${name}`)
+    resetWizard()
+    await loadStatistics()
+    await loadRecords()
+  } catch (error) {
+    const detail = error.response?.data?.detail
+    ElMessage.error(typeof detail === 'string' ? detail : '保存失败，请重试')
+  } finally {
+    saving.value = false
+  }
 }
 
 const resetWizard = () => {
   wizardActive.value = false
   stepIndex.value = 0
   answers.value = []
-  decidedType.value = ''
-  decidedTypeName.value = ''
-  syntaxSuggested.value = false
-  syncSyntaxTag.value = false
-  Object.assign(form, {
-    problem_id: '',
-    problem_title: '',
-    topic: '',
-    mother_problem: '',
-    specific_behavior: '',
-    decomposition_sentence: '',
-    remedy_action: '',
-    user_note: '',
-    identify_latency_sec: 0
-  })
   currentProblem.value = null
-}
-
-const submit = async () => {
-  if (!form.specific_behavior.trim()) {
-    ElMessage.warning('必须用一句话说清错在哪（≤50 字），写不出说明还没归因清楚')
-    return
-  }
-  if (decidedType.value === 'DECOMPOSE') {
-    const missing = ['=', '母题', '改'].filter((kw) => !form.decomposition_sentence.includes(kw))
-    if (missing.length) {
-      ElMessage.warning(`拆解句缺少关键词：${missing.join('、')}`)
-      return
-    }
-  }
-
-  saving.value = true
-  try {
-    await createError({
-      problem_id: form.problem_id,
-      problem_title: form.problem_title,
-      topic: form.topic || null,
-      mother_problem: form.mother_problem || null,
-      error_type: decidedType.value,
-      tag: syncSyntaxTag.value ? 'SYNTAX' : null,
-      specific_behavior: form.specific_behavior,
-      decomposition_sentence: decidedType.value === 'DECOMPOSE' ? form.decomposition_sentence : null,
-      remedy_status: '待补',
-      remedy_action: form.remedy_action || null,
-      user_note: form.user_note || null,
-      identify_latency_sec: form.identify_latency_sec || null,
-      reviewed: false
-    })
-    ElMessage.success('归因已保存')
-    resetWizard()
-    await loadStatistics()
-    await loadRecords()
-  } catch (error) {
-    const detail = error.response?.data?.detail
-    ElMessage.error(typeof detail === 'string' ? detail : '保存失败，请检查字段')
-  } finally {
-    saving.value = false
-  }
 }
 
 const toggleReviewed = async (row, val) => {
@@ -555,23 +466,5 @@ const goBack = () => router.back()
 .wizard-actions {
   display: flex;
   gap: 12px;
-}
-.form-block {
-  padding: 8px 0;
-}
-.footer-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 12px;
-  margin-top: 8px;
-}
-.hint {
-  font-size: 12px;
-  color: #909399;
-}
-.hint-inline {
-  font-size: 12px;
-  color: #909399;
-  margin-left: 8px;
 }
 </style>

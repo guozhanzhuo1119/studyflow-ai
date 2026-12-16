@@ -18,7 +18,20 @@
 		<java.version>21</java.version>
 		<mybatis-plus.version>3.5.18.1</mybatis-plus.version>
 		<jjwt.version>0.12.6</jjwt.version>
+		<langchain4j.version>1.25.0</langchain4j.version>
 	</properties>
+
+	<dependencyManagement>
+		<dependencies>
+			<dependency>
+				<groupId>dev.langchain4j</groupId>
+				<artifactId>langchain4j-bom</artifactId>
+				<version>${langchain4j.version}</version>
+				<type>pom</type>
+				<scope>import</scope>
+			</dependency>
+		</dependencies>
+	</dependencyManagement>
 
 	<dependencies>
 		<dependency>
@@ -71,6 +84,16 @@
 			<artifactId>jjwt-jackson</artifactId>
 			<version>${jjwt.version}</version>
 			<scope>runtime</scope>
+		</dependency>
+
+		<!-- LangChain4j：本地实现归档 Agent，DeepSeek 走 OpenAI 兼容协议 -->
+		<dependency>
+			<groupId>dev.langchain4j</groupId>
+			<artifactId>langchain4j</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>dev.langchain4j</groupId>
+			<artifactId>langchain4j-open-ai</artifactId>
 		</dependency>
 
 		<dependency>

@@ -7,10 +7,12 @@ import com.studyflow.dto.WriteDtos;
 import com.studyflow.entity.Chapter;
 import com.studyflow.entity.KnowledgePoint;
 import com.studyflow.entity.Problem;
+import com.studyflow.entity.Section;
 import com.studyflow.entity.Subject;
 import com.studyflow.mapper.ChapterMapper;
 import com.studyflow.mapper.KnowledgePointMapper;
 import com.studyflow.mapper.ProblemMapper;
+import com.studyflow.mapper.SectionMapper;
 import com.studyflow.mapper.SubjectMapper;
 import org.springframework.stereotype.Service;
 
@@ -23,24 +25,39 @@ import java.util.UUID;
 public class KnowledgePointService {
 
     private final KnowledgePointMapper knowledgePointMapper;
+    private final SectionMapper sectionMapper;
     private final ChapterMapper chapterMapper;
     private final SubjectMapper subjectMapper;
     private final ProblemMapper problemMapper;
 
     public KnowledgePointService(KnowledgePointMapper knowledgePointMapper,
+                                 SectionMapper sectionMapper,
                                  ChapterMapper chapterMapper,
                                  SubjectMapper subjectMapper,
                                  ProblemMapper problemMapper) {
         this.knowledgePointMapper = knowledgePointMapper;
+        this.sectionMapper = sectionMapper;
         this.chapterMapper = chapterMapper;
         this.subjectMapper = subjectMapper;
         this.problemMapper = problemMapper;
     }
 
-    public List<KnowledgePointView> list(String chapterId) {
+    /**
+     * 支持按小节（section_id）或章节（chapter_id）筛选：
+     * 按章节筛选时，返回该章节下所有小节的知识点，兼容旧前端的查询方式。
+     */
+    public List<KnowledgePointView> list(String chapterId, String sectionId) {
         LambdaQueryWrapper<KnowledgePoint> query = new LambdaQueryWrapper<>();
-        if (chapterId != null && !chapterId.isEmpty()) {
-            query.eq(KnowledgePoint::getChapterId, chapterId);
+        if (sectionId != null && !sectionId.isEmpty()) {
+            query.eq(KnowledgePoint::getSectionId, sectionId);
+        } else if (chapterId != null && !chapterId.isEmpty()) {
+            List<String> sectionIds = sectionMapper.selectList(
+                            new LambdaQueryWrapper<Section>().eq(Section::getChapterId, chapterId))
+                    .stream().map(Section::getId).toList();
+            if (sectionIds.isEmpty()) {
+                return List.of();
+            }
+            query.in(KnowledgePoint::getSectionId, sectionIds);
         }
 
         List<KnowledgePoint> knowledgePoints = knowledgePointMapper.selectList(query);
@@ -60,13 +77,13 @@ public class KnowledgePointService {
     }
 
     public KnowledgePointView create(WriteDtos.KnowledgePointRequest request) {
-        Chapter chapter = request.chapterId() == null ? null : chapterMapper.selectById(request.chapterId());
-        if (chapter == null) {
-            throw new ApiException(404, "章节不存在");
+        Section section = request.sectionId() == null ? null : sectionMapper.selectById(request.sectionId());
+        if (section == null) {
+            throw new ApiException(404, "小节不存在");
         }
         KnowledgePoint knowledgePoint = new KnowledgePoint();
         knowledgePoint.setId("kp-" + shortId());
-        knowledgePoint.setChapterId(request.chapterId());
+        knowledgePoint.setSectionId(request.sectionId());
         knowledgePoint.setName(request.name());
         knowledgePoint.setCreatedAt(LocalDateTime.now());
         knowledgePointMapper.insert(knowledgePoint);
@@ -78,16 +95,25 @@ public class KnowledgePointService {
         if (knowledgePoint == null) {
             throw new ApiException(404, "知识点不存在");
         }
-        knowledgePoint.setChapterId(request.chapterId());
+        if (request.sectionId() != null && !request.sectionId().isEmpty()) {
+            Section section = sectionMapper.selectById(request.sectionId());
+            if (section == null) {
+                throw new ApiException(404, "小节不存在");
+            }
+            knowledgePoint.setSectionId(request.sectionId());
+        }
         knowledgePoint.setName(request.name());
         knowledgePointMapper.updateById(knowledgePoint);
         return toView(knowledgePoint);
     }
 
     private KnowledgePointView toView(KnowledgePoint knowledgePoint) {
-        Chapter chapter = knowledgePoint.getChapterId() == null
+        Section section = knowledgePoint.getSectionId() == null
                 ? null
-                : chapterMapper.selectById(knowledgePoint.getChapterId());
+                : sectionMapper.selectById(knowledgePoint.getSectionId());
+        Chapter chapter = section == null || section.getChapterId() == null
+                ? null
+                : chapterMapper.selectById(section.getChapterId());
         Subject subject = chapter == null || chapter.getSubjectId() == null
                 ? null
                 : subjectMapper.selectById(chapter.getSubjectId());
@@ -95,7 +121,9 @@ public class KnowledgePointService {
                 new LambdaQueryWrapper<Problem>().eq(Problem::getKnowledgePointId, knowledgePoint.getId()));
         return new KnowledgePointView(
                 knowledgePoint.getId(),
-                knowledgePoint.getChapterId(),
+                knowledgePoint.getSectionId(),
+                section == null ? null : section.getName(),
+                chapter == null ? null : chapter.getId(),
                 chapter == null ? null : chapter.getName(),
                 subject == null ? null : subject.getId(),
                 subject == null ? null : subject.getName(),

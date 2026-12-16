@@ -11,6 +11,7 @@ public class Subject {
 
     @TableId(value = "id", type = IdType.INPUT)
     private String id;
+    private String disciplineId;
     private String name;
     private String description;
     private LocalDateTime createdAt;
@@ -21,6 +22,14 @@ public class Subject {
 
     public void setId(String id) {
         this.id = id;
+    }
+
+    public String getDisciplineId() {
+        return disciplineId;
+    }
+
+    public void setDisciplineId(String disciplineId) {
+        this.disciplineId = disciplineId;
     }
 
     public String getName() {
