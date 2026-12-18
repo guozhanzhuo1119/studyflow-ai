@@ -1,4 +1,4 @@
-# D4 · 完成总结
+# D4 · 归档 Agent 链路测试
 
 > 日期：2026-12-18
 > 主题：给归档 Agent 核心链路补自动化测试，把项目最亮的架构点变成可验证、可讲清楚的面试素材
@@ -70,7 +70,7 @@ Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
 | 文件 | 状态 |
 |---|---|
 | `studyflow-java/src/test/java/com/studyflow/service/ArchiveServiceTest.java` | 新增，金路径测试，已通过 |
-| `docs/D4-完成总结.md` | 本文件 |
+| `docs/D4-归档Agent链路测试.md` | 本文件 |
 
 相关提交：`cb5d212` feat: 完成 D4 金路径测试并固化求职化文档与配置（已含测试文件 + README + .env.example + D3 总结）。
 

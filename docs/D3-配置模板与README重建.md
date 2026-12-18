@@ -1,4 +1,4 @@
-# D3 · 完成总结
+# D3 · 配置模板与 README 重建
 
 > 日期：2026-12-18
 > 主题：把项目从"我自己能跑"变成"别人克隆下来也能跑"
@@ -73,7 +73,7 @@ D1 的 `bb1fc28` 提交已删除 100+ 旧文件：整个 Python 服务（`studyf
 |---|---|
 | `studyflow-java/.env.example` | 已补全，含 4 个 AI 键 + 分段注释（待提交） |
 | `README.md` | 新建，九节求职导向（待提交） |
-| `docs/D3-完成总结.md` | 本文件 |
+| `docs/D3-配置模板与README重建.md` | 本文件 |
 
 git 待提交改动：`.env.example`（修改）+ `README.md`（新增）。
 

@@ -151,6 +151,6 @@ docker compose up -d --build
 
 ## 九、相关文档
 
-- [`docs/D1-完成总结.md`](docs/D1-完成总结.md) — 求职化第一周 Day1：回滚基线、数据备份、现场验证
+- [`docs/D1-回滚基线与干净起点.md`](docs/D1-回滚基线与干净起点.md) — 求职化第一周 Day1：回滚基线、数据备份、现场验证
 - [`docs/D2项目地图.md`](docs/D2项目地图.md) — 现状地图（模块 / 路由 / 表 / 外部调用）
 - [`docs/D2-归档Agent链路.md`](docs/D2-归档Agent链路.md) — 核心链路逐段讲解 + 面试讲解要点
